@@ -2,6 +2,8 @@
 
 길목은 관심 지역의 지도를 살펴보고, 익명 제보의 접수 상태를 확인하고, 귀가할 때 대리운전 업체에 연결할 수 있는 **모바일 웹 프론트엔드 베타**입니다. 첫 방문자는 가입 없이 홈과 기본 지도를 이용할 수 있습니다. 모바일에서는 하단 탭으로, 데스크톱에서는 사이드바로 이동합니다.
 
+**팀 공유용 베타** · [길목 열기](https://dongbinr56-maker.github.io/Drunk_map/)
+
 ## 로컬 실행
 
 Node.js 20.19 이상의 20.x 또는 22.12 이상과 npm을 사용합니다. 프로젝트 루트에서 실행합니다.
@@ -23,6 +25,17 @@ npm run dev
 
 브라우저 테스트를 처음 실행할 때는 `npx playwright install chromium`으로 Chromium을 설치합니다. 이미 설치된 Google Chrome을 사용하려면 macOS 또는 Linux에서 `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`를 실행합니다. 배포할 때는 `dist/`의 내용을 정적 호스팅의 루트에 올립니다. 화면 주소는 `/#/region` 같은 해시 경로를 사용하므로 하위 화면 새로고침을 위한 서버 라우팅 설정이 필요하지 않습니다.
 
+## GitHub Pages 배포
+
+`main` 브랜치에 푸시하면 GitHub Actions가 타입 검사와 프로덕션 빌드를 실행하고 `dist/`를 게시합니다. 배포 결과는 저장소의 **Actions → Deploy beta to GitHub Pages**에서 확인합니다. [배포 기록](https://github.com/dongbinr56-maker/Drunk_map/actions/workflows/pages.yml)
+
+로컬에서 같은 배포 경로를 재현하려면 아래 명령을 실행한 뒤 `http://localhost:4173/Drunk_map/`을 엽니다.
+
+```sh
+npm run build -- --base=/Drunk_map/
+npm run preview -- --base=/Drunk_map/
+```
+
 ## 베타 둘러보기
 
 | 기능 | 확인할 수 있는 동작 |
@@ -41,6 +54,7 @@ npm run dev
 
 | 디렉토리 | 용도 |
 | --- | --- |
+| `.github/workflows/` | GitHub Pages 빌드 및 배포 자동화 |
 | `docs/` | 제품 요구사항, 이용 흐름, 검수 기준, 미결정 사항. 기준 문서는 [PRD](docs/PRD.md)입니다. |
 | `public/` | 정적 호스팅에서 그대로 제공할 리소스와 브랜드 아이콘 |
 | `public/fonts/` | 앱과 함께 배포하는 Pretendard 가변 글꼴과 OFL 라이선스 |
