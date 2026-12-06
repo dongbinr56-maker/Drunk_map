@@ -100,7 +100,7 @@ function DeleteAccount(props: ScreenProps) {
     >
       <div className="ac-summary">
         <strong>구독 이용과 결제 예약이 즉시 종료돼요</strong>
-        <p>탈퇴 후에는 이전 내역을 복구할 수 없어요.</p>
+        <p>탈퇴하면 기기 내 접수번호도 삭제돼요. 서버로 보낸 익명 업체 정정 요청은 접수일부터 30일간 보관해요.</p>
       </div>
       {error && (
         <p role="alert" className="ac-error">

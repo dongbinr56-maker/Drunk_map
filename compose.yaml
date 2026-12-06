@@ -1,0 +1,33 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: web
+    environment:
+      SITE_HOST: ${SITE_HOST:?Set SITE_HOST to the public hostname in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: api
+    environment:
+      TRUST_CADDY: '1'
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    volumes:
+      - inbox:/var/lib/gilmok
+    restart: unless-stopped
+volumes:
+  inbox:
+  caddy_data:
+  caddy_config:

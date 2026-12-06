@@ -1,0 +1,17 @@
+{$SITE_HOST} {
+    encode zstd gzip
+    header {
+        Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+    handle /api/* {
+        reverse_proxy api:8787 {
+            header_up X-Gilmok-Client-IP {http.request.remote.host}
+        }
+    }
+    handle {
+        root * /srv
+        file_server
+    }
+}

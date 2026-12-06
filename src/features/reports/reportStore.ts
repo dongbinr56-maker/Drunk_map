@@ -1,11 +1,14 @@
 export type Receipt = { id: string; createdAt: number }
 export type PrivacyInquiry = Receipt & { category: string; message: string; receiptId: string }
+export type CorrectionReceipt = Receipt & { providerName: string; issue: 'phone' | 'closed' }
 
 const prefix = (userId: string) => `gilmok.report.v1.${encodeURIComponent(userId)}.`
 const receiptKey = (userId: string) => `${prefix(userId)}example`
 const inquiryPrefix = (userId: string) => `${prefix(userId)}inquiry.`
 
-function parseRecord(value: string | null): (Receipt & Partial<PrivacyInquiry>) | null {
+function parseRecord(
+  value: string | null,
+): (Receipt & Partial<PrivacyInquiry & CorrectionReceipt>) | null {
   if (!value) return null
   try {
     const record = JSON.parse(value)
@@ -76,4 +79,24 @@ export function savePrivacyInquiry(
 export function deleteReportData(userId: string) {
   const keys = Object.keys(localStorage).filter((key) => key.startsWith(prefix(userId)))
   for (const key of keys) localStorage.removeItem(key)
+}
+
+const correctionPrefix = (userId: string) => `${prefix(userId)}correction.`
+
+export function saveCorrectionReceipt(userId: string, receipt: CorrectionReceipt) {
+  localStorage.setItem(`${correctionPrefix(userId)}${receipt.id}`, JSON.stringify(receipt))
+}
+
+export function listCorrectionReceipts(userId: string): CorrectionReceipt[] {
+  const receipts: CorrectionReceipt[] = []
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(correctionPrefix(userId))) continue
+    const entry = parseRecord(localStorage.getItem(key))
+    if (!entry) continue
+    const { providerName, issue } = entry
+    if (typeof providerName === 'string' && (issue === 'phone' || issue === 'closed')) {
+      receipts.push({ id: entry.id, createdAt: entry.createdAt, providerName, issue })
+    }
+  }
+  return receipts.sort((a, b) => b.createdAt - a.createdAt)
 }

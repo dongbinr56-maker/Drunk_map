@@ -11,28 +11,11 @@
 .report-page p {
   line-height: 1.7;
 }
-.report-page .report-guide,
 .report-page .report-form,
 .report-page .report-receipt,
 .report-page .report-history {
   padding: clamp(20px, 4vw, 32px);
 }
-.report-guide-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 23px 0;
-}
-.report-guide-row:first-child {
-  padding-top: 0;
-}
-.report-guide-row:last-child {
-  padding-bottom: 0;
-}
-.report-guide-row + .report-guide-row {
-  border-top: 1px solid #edf0ef;
-}
-.report-guide-row p,
 .report-receipt-heading p {
   margin: 5px 0 0;
   color: #63716e;
@@ -53,14 +36,6 @@
   width: 22px;
   height: 22px;
   stroke-width: 1.7;
-}
-.report-icon-violet {
-  color: #7861ad;
-  background: #f1ecfa;
-}
-.report-icon-blue {
-  color: #547fac;
-  background: #eaf2fc;
 }
 .report-actions {
   display: grid;
@@ -266,12 +241,81 @@
   font-size: 14px;
 }
 @media (max-width: 500px) {
-  .report-guide-row {
-    gap: 12px;
-  }
   .report-icon {
     width: 39px;
     height: 39px;
     border-radius: 13px;
   }
+}
+.correction-form fieldset {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.correction-form label {
+  display: block;
+}
+.correction-form fieldset:disabled {
+  opacity: 0.65;
+}
+.correction-help,
+.correction-photo > p,
+.correction-photo-actions > span {
+  color: #5a6c65;
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.correction-form label small,
+.correction-photo h2 small {
+  font-size: 12px;
+  color: #64746b;
+  font-weight: 550;
+}
+.correction-photo {
+  margin: 22px 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.correction-photo h2 {
+  font-size: 15px;
+}
+.correction-photo video,
+.correction-photo img {
+  display: block;
+  width: 100%;
+  max-height: 270px;
+  object-fit: contain;
+  background: #f4f6f5;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.correction-photo video {
+  background: #14211a;
+}
+.correction-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.correction-photo .report-error {
+  color: #a52d38;
+}
+.correction-form > .correction-help {
+  margin-top: 12px;
+}
+.correction-form fieldset > .report-error {
+  margin: 0 0 12px;
+}
+.report-page .report-receipt,
+.report-page .report-actions {
+  margin-top: 14px;
+}
+.report-empty .primary-button + .secondary-button {
+  margin-top: 8px;
+}
+.correction-success strong {
+  overflow-wrap: anywhere;
 }

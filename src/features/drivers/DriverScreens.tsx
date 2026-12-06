@@ -5,12 +5,16 @@ import {
   Check,
   ChevronDown,
   Copy,
+  LocateFixed,
   MapPin,
   Phone,
   Route,
   X,
 } from 'lucide-react'
 import { providers, type DriverProvider } from './providers'
+import { apiAvailable } from '../../app/api'
+import type { NearbyProvider } from '../../../shared/driverCatalog.mjs'
+import { useNearbyDrivers } from './useNearbyDrivers'
 import './drivers.css'
 
 interface Props {
@@ -21,7 +25,22 @@ interface Props {
   chooseRegion: () => void
 }
 
-function ProviderCard({ provider }: { provider: DriverProvider }) {
+function formatDistance(meters: number) {
+  if (meters < 1000) return Math.round(meters) + 'm'
+  return (meters / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + 'km'
+}
+
+function ProviderCard({
+  provider,
+  onMap = false,
+}: {
+  provider: DriverProvider | NearbyProvider
+  onMap?: boolean
+}) {
+  const numberForDialing = provider.phone.replace(/[()\s-]/g, '')
+  const callable = /^\+?[0-9]{3,16}$/.test(numberForDialing)
+  const distance = 'distanceMeters' in provider ? formatDistance(provider.distanceMeters) : ''
+  const source = /^https?:\/\//i.test(provider.source) ? provider.source : ''
   const [copyMessage, setCopyMessage] = useState('')
   const number = useRef<HTMLSpanElement>(null)
   async function copyPhone() {
@@ -47,25 +66,36 @@ function ProviderCard({ provider }: { provider: DriverProvider }) {
         </span>
         <div>
           <h2>{provider.name}</h2>
+          {'address' in provider && (
+            <p className="driver-address">
+              <strong>{distance}</strong> {provider.address}
+            </p>
+          )}
           <span ref={number} className="driver-phone">
-            {provider.phone}
+            {callable ? provider.phone : '등록된 전화번호 없음'}
           </span>
         </div>
       </div>
-      <a
-        className="driver-call"
-        href={`tel:${provider.phone.replaceAll('-', '')}`}
-        aria-label={`${provider.name} ${provider.phone} 전화하기`}
-      >
-        <Phone size={16} aria-hidden="true" /> 전화
-      </a>
-      <div className="driver-card-actions">
-        <button type="button" onClick={copyPhone} aria-label={`${provider.name} 번호 복사`}>
-          <Copy size={14} /> 번호 복사
-        </button>
-        <a href={provider.source} target="_blank" rel="noopener noreferrer">
-          업체 안내 <ArrowUpRight size={14} />
+      {callable && (
+        <a
+          className="driver-call"
+          href={`tel:${numberForDialing}`}
+          aria-label={`${provider.name} ${provider.phone} 전화하기`}
+        >
+          <Phone size={16} aria-hidden="true" /> 전화
         </a>
+      )}
+      <div className="driver-card-actions">
+        {callable && (
+          <button type="button" onClick={copyPhone} aria-label={`${provider.name} 번호 복사`}>
+            <Copy size={14} /> 번호 복사
+          </button>
+        )}
+        {source && (
+          <a href={source} target="_blank" rel="noopener noreferrer">
+            {onMap ? '카카오맵에서 보기' : '업체 안내'} <ArrowUpRight size={14} />
+          </a>
+        )}
       </div>
       <p className="driver-copy-status" role="status">
         {copyMessage}
@@ -75,27 +105,103 @@ function ProviderCard({ provider }: { provider: DriverProvider }) {
 }
 
 function Directory({ region, chooseRegion, go }: Pick<Props, 'region' | 'chooseRegion' | 'go'>) {
-  const localProviders = providers.filter((provider) => region.startsWith(provider.region))
+  const { state, search, useManual } = useNearbyDrivers()
+  const manual = state.stage === 'manual'
+  const busy = state.stage === 'locating' || state.stage === 'loading'
+  const result = state.stage === 'ready' ? state.result : undefined
+  const entries = manual
+    ? providers.filter((provider) => region.startsWith(provider.region))
+    : (result?.providers ?? [])
+  const searchArea = manual
+    ? region
+    : result?.providers[0]?.address.trim().split(/\s+/).slice(0, 2).join(' ')
+  const searchTerm = [searchArea, '대리운전'].filter(Boolean).join(' ')
+  const mapSearch = 'https://map.kakao.com/link/search/' + encodeURIComponent(searchTerm)
+  const locationButton = busy ? '검색 중' : manual ? '내 위치로 찾기' : '다시 검색'
   return (
     <section className="flow-page driver-page">
       <header>
         <h1 className="flow-title">대리운전 업체</h1>
-        <p className="flow-description">전화로 요금과 배차 가능 여부를 확인하세요.</p>
+        <p className="flow-description">
+          가까운 업체를 찾고 전화로 요금과 배차 가능 여부를 확인하세요.
+        </p>
       </header>
+      <div className="driver-lookup">
+        <div>
+          <strong>현재 위치 주변 검색</strong>
+          <p>
+            {apiAvailable
+              ? '주변 검색에 필요한 대략적인 위치를 서버에 보내요. 카카오 장소 검색 시 카카오에도 전달해요.'
+              : '이 기기에서 위치를 1회 확인해 등록된 업체 주소와의 거리를 계산해요.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="primary-button"
+          disabled={busy}
+          onClick={() => void search()}
+        >
+          <LocateFixed size={17} aria-hidden="true" />
+          {locationButton}
+        </button>
+      </div>
       <div className="panel driver-directory">
         <div className="driver-filter">
           <span>
-            <MapPin size={18} aria-hidden="true" /> {region || '지역 선택'}
+            <MapPin size={18} aria-hidden="true" />
+            {manual ? region || '지역 선택' : '내 주변 업체'}
           </span>
-          <button onClick={chooseRegion}>
-            지역 변경 <ChevronDown size={15} />
-          </button>
+          {manual ? (
+            <button
+              onClick={() => {
+                useManual()
+                chooseRegion()
+              }}
+            >
+              지역 변경 <ChevronDown size={15} />
+            </button>
+          ) : (
+            <button onClick={useManual}>선택 지역 목록 보기</button>
+          )}
         </div>
-        {localProviders.length ? (
-          localProviders.map((provider) => (
-            <ProviderCard key={provider.phone} provider={provider} />
-          ))
-        ) : (
+        {result && (
+          <p className="driver-source">
+            {result.source === 'kakao' ? '카카오 장소 검색' : '길목 등록 업체'} · 반경{' '}
+            {formatDistance(result.radiusMeters)} · 업체 주소까지의 직선거리순
+            {result.source === 'catalog' && (
+              <>
+                <br />
+                <a
+                  href="https://www.openstreetmap.org/copyright"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  좌표 © OpenStreetMap 기여자
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        {busy && (
+          <p className="driver-lookup-status" role="status">
+            {state.stage === 'locating'
+              ? '기기에서 현재 위치를 확인하는 중이에요.'
+              : '주변 업체를 찾고 있어요.'}
+          </p>
+        )}
+        {state.stage === 'error' && (
+          <p className="driver-lookup-status" role="alert">
+            {state.message}
+          </p>
+        )}
+        {entries.map((provider) => (
+          <ProviderCard
+            key={'id' in provider ? provider.id : provider.phone}
+            provider={provider}
+            onMap={result?.source === 'kakao'}
+          />
+        ))}
+        {manual && entries.length === 0 && (
           <div className="driver-empty">
             <span className="driver-empty-icon">
               <CarFront />
@@ -106,13 +212,41 @@ function Directory({ region, chooseRegion, go }: Pick<Props, 'region' | 'chooseR
                 ? `${region}의 업체 정보는 준비 중이에요.`
                 : '업체를 찾을 지역을 먼저 선택하세요.'}
             </p>
-            <button className="secondary-button" onClick={chooseRegion}>
+            <button
+              className="secondary-button"
+              onClick={() => {
+                useManual()
+                chooseRegion()
+              }}
+            >
               다른 지역 선택
             </button>
           </div>
         )}
+        {result && entries.length === 0 && (
+          <div className="driver-empty" role="status">
+            <span className="driver-empty-icon">
+              <CarFront />
+            </span>
+            <h2>검색된 업체가 없어요</h2>
+            <p>
+              현재 위치에서 반경 {formatDistance(result.radiusMeters)} 안에{' '}
+              {result.source === 'kakao' ? '검색된' : '길목에 등록된'} 업체가 없어요.
+            </p>
+          </div>
+        )}
+        {!busy && (state.stage === 'error' || entries.length === 0 || !apiAvailable) && (
+          <a
+            className="driver-map-search"
+            href={mapSearch}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            카카오맵에서 {searchTerm} 검색 <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        )}
       </div>
-      {localProviders.length > 0 && (
+      {entries.some((provider) => provider.phone) && (
         <div className="driver-tip">
           <Phone size={17} aria-hidden="true" />
           <p>전화를 누르면 기기의 전화 앱이 열려요. 전화가 어려운 기기에서는 번호를 복사하세요.</p>
@@ -140,7 +274,8 @@ export default function DriverScreens({ screen, go, region, chooseRegion }: Prop
       setCopyState('manual')
     }
   }
-  if (screen === 'drivers') return <Directory region={region} chooseRegion={chooseRegion} go={go} />
+  if (screen === 'drivers')
+    return <Directory key={region} region={region} chooseRegion={chooseRegion} go={go} />
   return (
     <section className="flow-page driver-page">
       <header>

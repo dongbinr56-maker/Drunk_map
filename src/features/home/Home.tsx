@@ -32,8 +32,8 @@ const shortcuts = [
   },
   {
     target: 'report',
-    title: '익명 제보',
-    subtitle: '제보 안내와 내 접수 내역',
+    title: '업체 정보 정정',
+    subtitle: '전화번호·영업 정보 제보',
     Icon: Megaphone,
     tone: 'amber',
   },

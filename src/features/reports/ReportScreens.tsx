@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import {
-  Camera,
   Check,
   ChevronRight,
   FileCheck2,
@@ -8,16 +7,18 @@ import {
   Inbox,
   LockKeyhole,
   MessageSquareText,
-  ShieldCheck,
 } from 'lucide-react'
 import {
   createExampleReceipt,
+  listCorrectionReceipts,
   listPrivacyInquiries,
   readReceipt,
   savePrivacyInquiry,
+  type CorrectionReceipt,
   type PrivacyInquiry,
   type Receipt,
 } from './reportStore'
+import ProviderCorrection from './ProviderCorrection'
 import './reports.css'
 
 interface Props {
@@ -36,65 +37,17 @@ const formatDate = (time: number) =>
     timeZone: 'Asia/Seoul',
   }).format(time)
 
-function ReportGuide({ go }: Pick<Props, 'go'>) {
-  return (
-    <section className="flow-page report-page">
-      <header>
-        <h1 className="flow-title">제보 안내</h1>
-        <p className="flow-description">
-          제보 전에 공개 범위와 개인정보 보호 방법을 확인해 주세요.
-        </p>
-      </header>
-      <div className="panel report-guide">
-        <div className="report-guide-row">
-          <span className="report-icon">
-            <ShieldCheck aria-hidden="true" />
-          </span>
-          <div>
-            <h2>제보자는 익명으로 표시돼요</h2>
-            <p>이름, 이메일, 연락처는 다른 이용자에게 공개되지 않아요.</p>
-          </div>
-        </div>
-        <div className="report-guide-row">
-          <span className="report-icon report-icon-violet">
-            <Camera aria-hidden="true" />
-          </span>
-          <div>
-            <h2>얼굴과 차량번호를 보호해 주세요</h2>
-            <p>
-              다른 사람을 알아볼 수 있는 정보는 가려 주세요. 사진과 위치를 첨부하는 기능은 베타에서
-              제공하지 않아요.
-            </p>
-          </div>
-        </div>
-        <div className="report-guide-row">
-          <span className="report-icon report-icon-blue">
-            <FileCheck2 aria-hidden="true" />
-          </span>
-          <div>
-            <h2>접수 내역은 본인만 볼 수 있어요</h2>
-            <p>내 제보에서 접수번호와 상태를 확인하고 개인정보 문의를 작성할 수 있어요.</p>
-          </div>
-        </div>
-      </div>
-      <div className="report-actions">
-        <button className="primary-button" onClick={() => go('reports')}>
-          내 제보 보기 <ChevronRight size={18} />
-        </button>
-        <button className="text-button" onClick={() => go('home')}>
-          홈으로
-        </button>
-      </div>
-    </section>
-  )
-}
-
 function Receipts({
   go,
   userId,
   initialReceipt,
+  corrections,
   initialError,
-}: Pick<Props, 'go' | 'userId'> & { initialReceipt: Receipt | null; initialError: string }) {
+}: Pick<Props, 'go' | 'userId'> & {
+  initialReceipt: Receipt | null
+  corrections: CorrectionReceipt[]
+  initialError: string
+}) {
   const [receipt, setReceipt] = useState(initialReceipt)
   const [error, setError] = useState(initialError)
   const showExample = () => {
@@ -109,8 +62,40 @@ function Receipts({
     <section className="flow-page report-page">
       <header>
         <h1 className="flow-title">내 제보</h1>
-        <p className="flow-description">이 계정의 접수 내역을 확인해 보세요.</p>
+        <p className="flow-description">이 브라우저에 보관된 계정별 접수번호를 확인해 보세요.</p>
       </header>
+      {corrections.map((entry) => (
+        <article key={entry.id} className="panel report-receipt">
+          <div className="report-receipt-heading">
+            <span className="report-icon">
+              <FileCheck2 aria-hidden="true" />
+            </span>
+            <div>
+              <h2>{entry.providerName}</h2>
+              <p>{entry.issue === 'phone' ? '전화번호 오류' : '영업 종료'} 정정 요청</p>
+            </div>
+          </div>
+          <dl className="report-details">
+            <div>
+              <dt>접수번호</dt>
+              <dd>{entry.id}</dd>
+            </div>
+            <div>
+              <dt>접수 일시</dt>
+              <dd>{formatDate(entry.createdAt)}</dd>
+            </div>
+            <div>
+              <dt>접수 상태</dt>
+              <dd>
+                <span className="report-status">
+                  <Check size={13} />
+                  서버 접수 완료
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+      ))}
       {receipt ? (
         <article className="panel report-receipt">
           <div className="report-receipt-heading">
@@ -144,22 +129,21 @@ function Receipts({
             <MessageSquareText size={18} /> 이 건에 대해 개인정보 문의 <ChevronRight size={16} />
           </button>
         </article>
-      ) : (
+      ) : corrections.length === 0 ? (
         <div className="panel report-empty">
           <span className="report-empty-icon">
             <Inbox size={30} aria-hidden="true" />
           </span>
           <h2>아직 접수한 제보가 없어요</h2>
-          <p>
-            베타용 예시로 접수번호와 상태가
-            <br />
-            어떻게 표시되는지 확인할 수 있어요.
-          </p>
+          <p>등록 업체의 정보 오류를 제보하거나 베타용 접수 예시를 확인해 보세요.</p>
+          <button className="primary-button" onClick={() => go('report')}>
+            업체 정보 정정
+          </button>
           <button className="secondary-button" onClick={showExample}>
             접수 예시 보기
           </button>
         </div>
-      )}
+      ) : null}
       {error && (
         <p className="report-error" role="alert">
           {error}
@@ -336,9 +320,13 @@ function Inquiries({
 function AccountReportPage({ screen, go, userId }: Props) {
   const [initial] = useState(() => {
     try {
-      return { receipt: readReceipt(userId), error: '' }
+      return {
+        receipt: readReceipt(userId),
+        corrections: listCorrectionReceipts(userId),
+        error: '',
+      }
     } catch {
-      return { receipt: null, error: storageError }
+      return { receipt: null, corrections: [], error: storageError }
     }
   })
   return screen === 'reports' ? (
@@ -346,6 +334,7 @@ function AccountReportPage({ screen, go, userId }: Props) {
       userId={userId}
       go={go}
       initialReceipt={initial.receipt}
+      corrections={initial.corrections}
       initialError={initial.error}
     />
   ) : (
@@ -354,6 +343,6 @@ function AccountReportPage({ screen, go, userId }: Props) {
 }
 
 export default function ReportScreens(props: Props) {
-  if (props.screen === 'report') return <ReportGuide go={props.go} />
+  if (props.screen === 'report') return <ProviderCorrection userId={props.userId} go={props.go} />
   return <AccountReportPage key={`${props.userId}:${props.screen}`} {...props} />
 }
