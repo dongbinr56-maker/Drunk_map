@@ -2,7 +2,8 @@ import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { openInbox } from './corrections.mjs'
+import { maxReportJsonBytes, openPhotoReports, ownerDigest, uuidV4 } from './photo-reports.mjs'
+import { photoAddress } from './photo-address.mjs'
 import { searchNearbyDrivers } from './drivers.mjs'
 
 const json = (res, status, value) => {
@@ -38,18 +39,37 @@ export function createApi({
   origins = [],
   trustedProxy = false,
   search = searchNearbyDrivers,
+  address = photoAddress,
 }) {
-  const inbox = openInbox(directory)
+  const reports = openPhotoReports(directory)
   const clients = new Map()
   const cleanup = setInterval(() => {
     for (const [key, entry] of clients) if (entry.until <= Date.now()) clients.delete(key)
     try {
-      inbox.prune()
+      reports.prune()
     } catch {
-      console.error('Correction inbox maintenance failed')
+      console.error('Photo report maintenance failed')
     }
   }, 60_000)
   cleanup.unref()
+  function rateLimit(req, name, maximum) {
+    // The Compose API has no host port. Caddy overwrites this header on every request.
+    const forwarded = req.headers['x-gilmok-client-ip']
+    const client =
+      trustedProxy && typeof forwarded === 'string' && isIP(forwarded)
+        ? forwarded
+        : req.socket.remoteAddress
+    const key = name + ':' + client
+    let usage = clients.get(key)
+    const now = Date.now()
+    if (!usage || usage.until <= now) {
+      if (!usage && clients.size >= 5000)
+        throw fail(429, '요청이 많아요. 잠시 후 다시 시도해 주세요.')
+      usage = { until: now + 60_000, count: 0 }
+      clients.set(key, usage)
+    }
+    if (++usage.count > maximum) throw fail(429, '요청이 많아요. 잠시 후 다시 시도해 주세요.')
+  }
   const server = createServer(
     { requestTimeout: 20_000, headersTimeout: 10_000 },
     async (req, res) => {
@@ -67,35 +87,35 @@ export function createApi({
         if (req.method === 'OPTIONS') {
           res.writeHead(204, {
             'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type',
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           })
           return res.end()
         }
         if (req.url === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true })
-        const correction = req.url === '/api/provider-corrections'
-        const nearby = req.url === '/api/drivers/nearby'
-        if (!correction && !nearby) throw fail(404, '알 수 없는 요청이에요.')
-        if (req.method !== 'POST') throw fail(405, '이 경로에서는 POST 요청만 가능해요.')
-        const now = Date.now()
-        // The Compose API has no host port. Caddy overwrites this header on every request.
-        const forwarded = req.headers['x-gilmok-client-ip']
-        const client =
-          trustedProxy && typeof forwarded === 'string' && isIP(forwarded)
-            ? forwarded
-            : req.socket.remoteAddress
-        const key = (correction ? 'correction:' : 'nearby:') + client
-        let usage = clients.get(key)
-        if (!usage || usage.until <= now) {
-          if (!usage && clients.size >= 5000)
-            throw fail(429, '요청이 많아요. 잠시 후 다시 시도해 주세요.')
-          usage = { until: now + 60_000, count: 0 }
-          clients.set(key, usage)
+        if (req.url === '/api/photo-reports') {
+          if (req.method !== 'POST') throw fail(405, '사진 제보를 올리려면 POST가 필요해요.')
+          rateLimit(req, 'report-write', 12)
+          const owner = ownerDigest(req.headers.authorization)
+          const { created, receipt } = reports.save(owner, await readJson(req, maxReportJsonBytes))
+          return json(res, created ? 201 : 200, receipt)
         }
-        if (++usage.count > (correction ? 12 : 90))
-          throw fail(429, '요청이 많아요. 잠시 후 다시 시도해 주세요.')
-        const body = await readJson(req, correction ? 825_000 : 512)
-        if (nearby) return json(res, 200, await search(body))
-        return json(res, 201, await inbox.accept(body))
+        if (req.url?.startsWith('/api/photo-reports/')) {
+          const prefix = '/api/photo-reports/by-request/'
+          const byRequest = req.url.startsWith(prefix)
+          const id = req.url.slice(byRequest ? prefix.length : '/api/photo-reports/'.length)
+          if (!uuidV4.test(id)) throw fail(404, '알 수 없는 요청이에요.')
+          if (req.method !== 'GET') throw fail(405, '사진 제보를 열려면 GET이 필요해요.')
+          rateLimit(req, 'report-read', 90)
+          return json(res, 200, reports.get(ownerDigest(req.headers.authorization), id, byRequest))
+        }
+        if (req.url === '/api/drivers/nearby' || req.url === '/api/photo-address') {
+          if (req.method !== 'POST') throw fail(405, '이 경로에서는 POST 요청만 가능해요.')
+          const nearby = req.url === '/api/drivers/nearby'
+          rateLimit(req, nearby ? 'nearby' : 'address', nearby ? 90 : 30)
+          const body = await readJson(req, 512)
+          return json(res, 200, await (nearby ? search(body) : address(body)))
+        }
+        throw fail(404, '알 수 없는 요청이에요.')
       } catch (err) {
         const known = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600
         if (!known) console.error('API request failed') // Never log coordinates, upstream queries or uploads.
@@ -108,7 +128,7 @@ export function createApi({
   )
   server.on('close', () => {
     clearInterval(cleanup)
-    inbox.close()
+    reports.close()
   })
   return server
 }

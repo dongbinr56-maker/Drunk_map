@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 export const titles: Record<string, string> = {
   home: '홈',
   region: '지역 조회',
-  report: '제보 안내',
+  report: '사진 제보',
   reports: '내 제보',
   drivers: '대리운전 업체',
   directions: '길찾기',

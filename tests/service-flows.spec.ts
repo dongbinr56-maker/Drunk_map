@@ -121,31 +121,36 @@ test('승인 거절은 권한을 열지 않고 결제수단 변경 후 명시적
 test('로그아웃 후 방문 기록과 직접 주소에서 비공개 화면의 본문이 숨겨진다', async ({ page }) => {
   await signupFromRegion(page)
   await action(page, '다음에 할게요').click()
-  await page.goto('/#/reports')
-  await action(page, '접수 예시 보기').click()
-  const receipt = await page.getByText(/^DEMO-/).innerText()
+  await page.goto('/#/privacy')
+  const draft = '내 계정 문의 테스트'
+  await page.getByLabel('문의 내용').fill(draft)
+  await action(page, '문의 초안 저장').click()
+  await expect(page.getByRole('heading', { name: '문의 초안을 저장했어요' })).toBeVisible()
   await page.goto('/#/account')
   await action(page, '로그아웃').click()
   await page.goBack()
   await page.goBack()
   await expect(page.getByRole('heading', { name: '이메일로 로그인' })).toBeVisible()
-  await expect(page.getByText(receipt, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(draft, { exact: true })).toHaveCount(0)
   await page.goto('/#/subscription')
   await expect(page.getByRole('heading', { name: '이메일로 로그인' })).toBeVisible()
-  await page.goto('/#/reports')
+  await page.goto('/#/privacy')
   await page.getByLabel('이메일 주소').fill(address)
   await verifyEmail(page)
-  await expect(page.getByText(receipt, { exact: true })).toBeVisible()
+  await page.locator('summary').click()
+  await expect(page.getByText(draft, { exact: true })).toBeVisible()
 })
 
 test('저장소 오류로 탈퇴가 중단되면 다시 시도하고 개인 데이터까지 삭제한다', async ({ page }) => {
   await signupFromRegion(page)
   await action(page, '다음에 할게요').click()
-  await page.goto('/#/reports')
-  await action(page, '접수 예시 보기').click()
+  await page.goto('/#/privacy')
+  await page.getByLabel('문의 내용').fill('기기 내 초안 지우기 테스트')
+  await action(page, '문의 초안 저장').click()
+  await expect(page.getByRole('heading', { name: '문의 초안을 저장했어요' })).toBeVisible()
   await page.goto('/#/account')
   await action(page, '계정 탈퇴').click()
-  // Only the account-store write fails. The retry must also handle already-removed receipts.
+  // Only the account-store write fails. The retry must also handle already-removed personal data.
   await page.evaluate(() => {
     const original = Storage.prototype.setItem
     Storage.prototype.setItem = function (key, value) {

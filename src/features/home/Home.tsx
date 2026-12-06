@@ -32,8 +32,8 @@ const shortcuts = [
   },
   {
     target: 'report',
-    title: '업체 정보 정정',
-    subtitle: '전화번호·영업 정보 제보',
+    title: '사진 제보',
+    subtitle: '사진과 촬영 주소 저장',
     Icon: Megaphone,
     tone: 'amber',
   },

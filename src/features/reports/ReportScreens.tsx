@@ -1,24 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Camera, Check, ChevronRight, FileText, Images, LockKeyhole, MapPin } from 'lucide-react'
 import {
-  Check,
-  ChevronRight,
-  FileCheck2,
-  FileText,
-  Inbox,
-  LockKeyhole,
-  MessageSquareText,
-} from 'lucide-react'
-import {
-  createExampleReceipt,
-  listCorrectionReceipts,
+  listPhotoReports,
   listPrivacyInquiries,
-  readReceipt,
   savePrivacyInquiry,
-  type CorrectionReceipt,
+  type PhotoReportEntry,
   type PrivacyInquiry,
-  type Receipt,
 } from './reportStore'
-import ProviderCorrection from './ProviderCorrection'
+import PhotoReport from './PhotoReport'
 import './reports.css'
 
 interface Props {
@@ -37,127 +26,78 @@ const formatDate = (time: number) =>
     timeZone: 'Asia/Seoul',
   }).format(time)
 
-function Receipts({
-  go,
-  userId,
-  initialReceipt,
-  corrections,
-  initialError,
-}: Pick<Props, 'go' | 'userId'> & {
-  initialReceipt: Receipt | null
-  corrections: CorrectionReceipt[]
-  initialError: string
-}) {
-  const [receipt, setReceipt] = useState(initialReceipt)
-  const [error, setError] = useState(initialError)
-  const showExample = () => {
-    try {
-      setReceipt(createExampleReceipt(userId))
-      setError('')
-    } catch {
-      setError(storageError)
+function MyReports({ userId, go }: Pick<Props, 'userId' | 'go'>) {
+  const [entries, setEntries] = useState<PhotoReportEntry[] | null>(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setError('')
+    listPhotoReports(userId).then(
+      (records) => {
+        if (active) setEntries(records)
+      },
+      (reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : storageError)
+      },
+    )
+    return () => {
+      active = false
     }
-  }
+  }, [userId, attempt])
+
   return (
     <section className="flow-page report-page">
       <header>
         <h1 className="flow-title">내 제보</h1>
-        <p className="flow-description">이 브라우저에 보관된 계정별 접수번호를 확인해 보세요.</p>
+        <p className="flow-description">이 브라우저에서 내가 남긴 사진과 촬영 주소를 확인하세요.</p>
       </header>
-      {corrections.map((entry) => (
-        <article key={entry.id} className="panel report-receipt">
-          <div className="report-receipt-heading">
-            <span className="report-icon">
-              <FileCheck2 aria-hidden="true" />
-            </span>
-            <div>
-              <h2>{entry.providerName}</h2>
-              <p>{entry.issue === 'phone' ? '전화번호 오류' : '영업 종료'} 정정 요청</p>
-            </div>
-          </div>
-          <dl className="report-details">
-            <div>
-              <dt>접수번호</dt>
-              <dd>{entry.id}</dd>
-            </div>
-            <div>
-              <dt>접수 일시</dt>
-              <dd>{formatDate(entry.createdAt)}</dd>
-            </div>
-            <div>
-              <dt>접수 상태</dt>
-              <dd>
-                <span className="report-status">
-                  <Check size={13} />
-                  서버 접수 완료
-                </span>
-              </dd>
-            </div>
-          </dl>
-        </article>
-      ))}
-      {receipt ? (
-        <article className="panel report-receipt">
-          <div className="report-receipt-heading">
-            <span className="report-icon">
-              <FileCheck2 aria-hidden="true" />
-            </span>
-            <div>
-              <h2>접수 내역 예시</h2>
-              <p>이 기기에 저장된 베타 예시예요.</p>
-            </div>
-          </div>
-          <dl className="report-details">
-            <div>
-              <dt>접수번호</dt>
-              <dd>{receipt.id}</dd>
-            </div>
-            <div>
-              <dt>예시 생성 일시</dt>
-              <dd>{formatDate(receipt.createdAt)}</dd>
-            </div>
-            <div>
-              <dt>예시 상태</dt>
-              <dd>
-                <span className="report-status">
-                  <Check size={13} /> 접수 완료
-                </span>
-              </dd>
-            </div>
-          </dl>
-          <button className="report-contact" onClick={() => go('privacy')}>
-            <MessageSquareText size={18} /> 이 건에 대해 개인정보 문의 <ChevronRight size={16} />
-          </button>
-        </article>
-      ) : corrections.length === 0 ? (
+      {error ? (
         <div className="panel report-empty">
-          <span className="report-empty-icon">
-            <Inbox size={30} aria-hidden="true" />
-          </span>
-          <h2>아직 접수한 제보가 없어요</h2>
-          <p>등록 업체의 정보 오류를 제보하거나 베타용 접수 예시를 확인해 보세요.</p>
-          <button className="primary-button" onClick={() => go('report')}>
-            업체 정보 정정
-          </button>
-          <button className="secondary-button" onClick={showExample}>
-            접수 예시 보기
+          <p role="alert">{error}</p>
+          <button className="secondary-button" onClick={() => setAttempt((value) => value + 1)}>
+            다시 불러오기
           </button>
         </div>
-      ) : null}
-      {error && (
-        <p className="report-error" role="alert">
-          {error}
+      ) : entries === null ? (
+        <p className="panel report-loading" role="status">
+          내 제보를 불러오는 중이에요.
         </p>
+      ) : entries.length === 0 ? (
+        <div className="panel report-empty">
+          <span className="report-empty-icon">
+            <Images size={28} aria-hidden="true" />
+          </span>
+          <h2>아직 저장한 사진 제보가 없어요</h2>
+          <button className="primary-button" onClick={() => go('report')}>
+            <Camera size={18} aria-hidden="true" /> 사진 제보하기
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="photo-report-list">
+            {entries.map((entry) => (
+              <figure className="panel photo-report-card" key={entry.id}>
+                <img src={entry.photo} alt="저장한 제보 사진" loading="lazy" />
+                <figcaption>
+                  <MapPin size={17} aria-hidden="true" />
+                  {entry.address}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="report-actions">
+            <button className="secondary-button" onClick={() => go('report')}>
+              <Camera size={18} aria-hidden="true" /> 새 사진 제보
+            </button>
+          </div>
+        </>
       )}
       <div className="report-actions">
-        <button className="primary-button" onClick={() => go('home')}>
-          홈으로
+        <button className="text-button" onClick={() => go('privacy')}>
+          개인정보 문의
         </button>
-        {!receipt && (
-          <button className="text-button" onClick={() => go('privacy')}>
-            개인정보 문의
-          </button>
-        )}
       </div>
     </section>
   )
@@ -170,12 +110,7 @@ const categories = [
   '기타 개인정보 문의',
 ]
 
-function Inquiries({
-  userId,
-  go,
-  receipt,
-  initialError,
-}: Pick<Props, 'userId' | 'go'> & { receipt: Receipt | null; initialError: string }) {
+function Inquiries({ userId, go }: Pick<Props, 'userId' | 'go'>) {
   const [history] = useState(() => {
     try {
       return { entries: listPrivacyInquiries(userId), error: '' }
@@ -186,8 +121,7 @@ function Inquiries({
   const [entries, setEntries] = useState(history.entries)
   const [category, setCategory] = useState(categories[0])
   const [message, setMessage] = useState('')
-  const [receiptId, setReceiptId] = useState(receipt?.id ?? '')
-  const [error, setError] = useState(initialError || history.error)
+  const [error, setError] = useState(history.error)
   const [saved, setSaved] = useState(false)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -196,7 +130,11 @@ function Inquiries({
       return
     }
     try {
-      const record = savePrivacyInquiry(userId, { category, receiptId, message: message.trim() })
+      const record = savePrivacyInquiry(userId, {
+        category,
+        receiptId: '',
+        message: message.trim(),
+      })
       setEntries((previous) => [record, ...previous])
       setError('')
       setSaved(true)
@@ -251,19 +189,6 @@ function Inquiries({
               <option key={item}>{item}</option>
             ))}
           </select>
-          {receipt && (
-            <>
-              <label htmlFor="inquiry-receipt">관련 접수번호</label>
-              <select
-                id="inquiry-receipt"
-                value={receiptId}
-                onChange={(e) => setReceiptId(e.target.value)}
-              >
-                <option value="">해당 없음</option>
-                <option value={receipt.id}>{receipt.id} (예시)</option>
-              </select>
-            </>
-          )}
           <label htmlFor="inquiry-content">문의 내용</label>
           <textarea
             id="inquiry-content"
@@ -317,32 +242,8 @@ function Inquiries({
   )
 }
 
-function AccountReportPage({ screen, go, userId }: Props) {
-  const [initial] = useState(() => {
-    try {
-      return {
-        receipt: readReceipt(userId),
-        corrections: listCorrectionReceipts(userId),
-        error: '',
-      }
-    } catch {
-      return { receipt: null, corrections: [], error: storageError }
-    }
-  })
-  return screen === 'reports' ? (
-    <Receipts
-      userId={userId}
-      go={go}
-      initialReceipt={initial.receipt}
-      corrections={initial.corrections}
-      initialError={initial.error}
-    />
-  ) : (
-    <Inquiries userId={userId} go={go} receipt={initial.receipt} initialError={initial.error} />
-  )
-}
-
-export default function ReportScreens(props: Props) {
-  if (props.screen === 'report') return <ProviderCorrection userId={props.userId} go={props.go} />
-  return <AccountReportPage key={`${props.userId}:${props.screen}`} {...props} />
+export default function ReportScreens({ screen, userId, go }: Props) {
+  if (screen === 'report') return <PhotoReport userId={userId} go={go} />
+  if (screen === 'reports') return <MyReports userId={userId} go={go} />
+  return <Inquiries userId={userId} go={go} />
 }

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Camera, ImagePlus, Trash2 } from 'lucide-react'
+import { positionAtShutter, type PhotoCoordinates } from './photoPosition'
 
 const maxFileBytes = 12 * 1024 * 1024
 const maxJpegBytes = 600 * 1024
+const acceptedImages = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif'
 
 function encodePhoto(source: HTMLVideoElement | HTMLImageElement, width: number, height: number) {
   if (!width || !height) throw new Error('사진을 읽지 못했어요.')
@@ -21,17 +23,19 @@ function encodePhoto(source: HTMLVideoElement | HTMLImageElement, width: number,
       return data
     }
   }
-  throw new Error('사진 용량이 너무 커요. 안내문 부분만 가까이 촬영해 주세요.')
+  throw new Error('사진 용량이 너무 커요. 사진 크기를 줄인 후 다시 선택해 주세요.')
 }
 
+export type PhotoCaptureValue = { photo: string; coordinates: PhotoCoordinates | null }
+
 type Props = {
-  photo: string
-  onChange: (photo: string) => void
+  value: PhotoCaptureValue | null
+  onChange: (value: PhotoCaptureValue | null) => void
   onBusy: (busy: boolean) => void
 }
 
-export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
-  const [mode, setMode] = useState<'idle' | 'requesting' | 'live' | 'reading'>('idle')
+export default function PhotoCapture({ value, onChange, onBusy }: Props) {
+  const [mode, setMode] = useState<'idle' | 'requesting' | 'live' | 'reading' | 'locating'>('idle')
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const generation = useRef(0)
@@ -39,6 +43,7 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const cameraFile = useRef<HTMLInputElement>(null)
+  const locationRequest = useRef<AbortController | null>(null)
 
   function stopStream() {
     activeStream.current?.getTracks().forEach((track) => track.stop())
@@ -50,6 +55,7 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
     return () => {
       generation.current++
       stopStream()
+      locationRequest.current?.abort()
     }
   }, [])
 
@@ -60,6 +66,8 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
   function finish() {
     generation.current++
     stopStream()
+    locationRequest.current?.abort()
+    locationRequest.current = null
     setReady(false)
     setMode('idle')
     onBusy(false)
@@ -92,16 +100,25 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
     }
   }
 
-  function capture() {
+  async function capture() {
     const frame = video.current
-    if (!frame || !ready) return
+    if (!frame || !ready || !activeStream.current) return
+    const token = ++generation.current
+    const shutter = Date.now()
     try {
-      onChange(encodePhoto(frame, frame.videoWidth, frame.videoHeight))
+      const photo = encodePhoto(frame, frame.videoWidth, frame.videoHeight)
+      stopStream()
+      setMode('locating')
+      const controller = new AbortController()
+      locationRequest.current = controller
+      const coordinates = await positionAtShutter(shutter, controller.signal)
+      if (generation.current !== token) return
+      onChange({ photo, coordinates })
       setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : '촬영에 실패했어요.')
     } finally {
-      finish()
+      if (generation.current === token) finish()
     }
   }
 
@@ -110,8 +127,11 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
     event.currentTarget.value = ''
     if (!source) return
     setError('')
-    if (source.size > maxFileBytes || !/^image\/(jpeg|png|webp)$/i.test(source.type)) {
-      setError('12MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.')
+    const accepted = source.type
+      ? /^image\/(jpeg|png|webp|heic|heif)$/i.test(source.type)
+      : /\.(jpe?g|png|webp|heic|heif)$/i.test(source.name)
+    if (source.size > maxFileBytes || !accepted) {
+      setError('12MB 이하의 JPG, PNG, WebP, HEIC 사진을 선택해 주세요.')
       return
     }
     const token = ++generation.current
@@ -121,11 +141,18 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
     try {
       const image = new Image()
       image.src = url
-      await image.decode()
+      const [, coordinates] = await Promise.all([
+        image.decode(),
+        import('./photoExif')
+          .then(({ embeddedPosition }) => embeddedPosition(source))
+          .catch(() => null),
+      ])
       if (generation.current !== token) return
-      onChange(encodePhoto(image, image.naturalWidth, image.naturalHeight))
+      onChange({ photo: encodePhoto(image, image.naturalWidth, image.naturalHeight), coordinates })
     } catch {
-      if (generation.current === token) setError('사진을 읽지 못했어요. 다른 사진을 선택해 주세요.')
+      if (generation.current === token) {
+        setError('이 브라우저에서 사진을 읽을 수 없어요. JPG로 저장한 뒤 다시 선택해 주세요.')
+      }
     } finally {
       URL.revokeObjectURL(url)
       if (generation.current === token) finish()
@@ -133,17 +160,15 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
   }
 
   return (
-    <section className="correction-photo" aria-labelledby="correction-photo-title">
-      <h2 id="correction-photo-title">
-        업체 안내문 사진 <small>선택</small>
-      </h2>
-      <p>전화번호나 영업 상태가 보이는 부분만 담아 주세요. 얼굴과 차량번호는 가려 주세요.</p>
+    <section className="photo-capture" aria-labelledby="photo-capture-title">
+      <h2 id="photo-capture-title">사진</h2>
+      <p>직접 찍으면 촬영 순간의 위치를, 앨범에서는 사진에 기록된 위치를 사용해요.</p>
       <input
         ref={file}
         type="file"
         hidden
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="안내문 사진 파일"
+        accept={acceptedImages}
+        aria-label="사진 파일"
         onChange={loadFile}
       />
       <input
@@ -169,9 +194,9 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
           }}
         />
       )}
-      {mode === 'idle' && photo && <img src={photo} alt="접수할 업체 안내문 사진" />}
+      {mode === 'idle' && value && <img src={value.photo} alt="선택한 사진" />}
       {mode === 'idle' ? (
-        <div className="correction-photo-actions">
+        <div className="photo-capture-actions">
           <button type="button" className="secondary-button" onClick={openCamera}>
             <Camera size={17} />
             카메라 열기
@@ -180,13 +205,13 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
             <ImagePlus size={17} />
             사진 선택
           </button>
-          {photo && (
+          {value && (
             <button
               type="button"
               className="text-button"
               onClick={() => {
                 setError('')
-                onChange('')
+                onChange(null)
               }}
             >
               <Trash2 size={16} />
@@ -195,7 +220,7 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
           )}
         </div>
       ) : (
-        <div className="correction-photo-actions">
+        <div className="photo-capture-actions">
           {mode === 'live' && (
             <button type="button" className="secondary-button" disabled={!ready} onClick={capture}>
               촬영하기
@@ -203,8 +228,19 @@ export default function CorrectionPhoto({ photo, onChange, onBusy }: Props) {
           )}
           {mode !== 'live' && (
             <span role="status">
-              {mode === 'reading' ? '사진을 읽고 있어요.' : '기기에서 카메라 사용을 허용해 주세요.'}
+              {mode === 'reading' && '사진을 읽고 있어요.'}
+              {mode === 'requesting' && '기기에서 카메라 사용을 허용해 주세요.'}
+              {mode === 'locating' && '촬영 위치를 확인하고 있어요.'}
             </span>
+          )}
+          {mode === 'locating' && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => locationRequest.current?.abort()}
+            >
+              주소 직접 입력
+            </button>
           )}
           <button type="button" className="text-button" onClick={finish}>
             취소

@@ -91,6 +91,7 @@ function Overview({ go, account }: ScreenProps) {
 }
 
 function DeleteAccount(props: ScreenProps) {
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   return (
     <Page
@@ -100,7 +101,10 @@ function DeleteAccount(props: ScreenProps) {
     >
       <div className="ac-summary">
         <strong>구독 이용과 결제 예약이 즉시 종료돼요</strong>
-        <p>탈퇴하면 기기 내 접수번호도 삭제돼요. 서버로 보낸 익명 업체 정정 요청은 접수일부터 30일간 보관해요.</p>
+        <p>
+          탈퇴하면 사진과 촬영 주소를 다시 열 수 없어요. 서버에 보관된 암호화 사본은 저장일부터 30일
+          후 만료돼요.
+        </p>
       </div>
       {error && (
         <p role="alert" className="ac-error">
@@ -110,8 +114,12 @@ function DeleteAccount(props: ScreenProps) {
       <Actions>
         <button
           className="ac-delete"
-          onClick={() => {
-            if (props.account.deleteAccount()) props.go('home')
+          disabled={deleting}
+          onClick={async () => {
+            setDeleting(true)
+            const deleted = await props.account.deleteAccount()
+            setDeleting(false)
+            if (deleted) props.go('home')
             else
               setError(
                 '계정 삭제를 완료하지 못했어요. 브라우저의 사이트 데이터 저장 권한을 확인한 뒤 다시 시도해 주세요.',

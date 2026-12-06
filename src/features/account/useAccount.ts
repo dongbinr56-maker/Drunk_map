@@ -207,7 +207,7 @@ export function useAccount() {
     })
   }
 
-  function deleteAccount(): boolean {
+  async function deleteAccount(): Promise<boolean> {
     const current = readStore()
     const member = getUser(current, Date.now())
     if (!member || member.id !== user?.id) {
@@ -226,9 +226,9 @@ export function useAccount() {
 
     try {
       // A failed persistent deletion must remain retryable, even in memory-only mode.
+      await deleteReportData(member.id)
       const saved = localStorage.getItem(STORAGE_KEY)
       const persisted: Store = saved ? JSON.parse(saved) : emptyStore
-      deleteReportData(member.id)
       if (persisted.users.some((item) => item.id === member.id)) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(withoutMember(persisted)))
       }

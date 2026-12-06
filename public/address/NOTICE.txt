@@ -1,0 +1,12 @@
+길목 촬영 주소 자료
+
+국내 행정동 경계 (2026-10-01 기준)
+본 데이터는 통계청 통계지리정보서비스(SGIS, https://sgis.kostat.go.kr)에서 공공누리 제1유형으로 개방한 행정동 경계를 가공한 것이며(가공: vuski/admdongkor, https://github.com/vuski/admdongkor), CC BY 4.0으로 배포됩니다.
+원본: https://github.com/vuski/admdongkor/blob/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/ver20261001/HangJeongDong_ver20261001.geojson
+원자료 이용 조건: https://www.kogl.or.kr/info/licenseType1.do
+가공 자료 이용 조건: https://creativecommons.org/licenses/by/4.0/
+
+길목은 브라우저에서 위치가 포함된 읍·면·동을 찾을 수 있도록 경계를 단순화하고 정수 좌표로 압축했습니다. 이 자료로 채운 주소의 정밀도는 행정동 단위입니다.
+
+주소 변환 서버가 연결되면 카카오 로컬의 좌표로 주소 변환하기 API를 우선 이용합니다.
+https://developers.kakao.com/docs/ko/local/dev-guide#coord-to-address

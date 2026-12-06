@@ -13,15 +13,14 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "api": "node --env-file-if-exists=.env server/index.mjs",
-    "inbox": "node --env-file-if-exists=.env server/inbox.mjs",
     "test:api": "node --test tests/server-*.test.mjs"
   },
   "dependencies": {
+    "exifreader": "4.57.0",
     "leaflet": "1.9.4",
     "lucide-react": "0.468.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "sharp": "0.35.6"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
@@ -29,6 +28,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "6.3.1",
+    "sharp": "0.35.6",
     "typescript": "~5.9.3",
     "vite": "8.4.1"
   }
